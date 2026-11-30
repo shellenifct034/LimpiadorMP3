@@ -1,3 +1,4 @@
+
 name: Crear LimpiadorMP3 para Linux
 
 on:
@@ -11,7 +12,7 @@ on:
 
 jobs:
   construir:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
 
     steps:
       - name: Descargar codigo
@@ -23,22 +24,50 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Instalar FFmpeg
+      - name: Preparar carpetas
         run: |
-          sudo apt-get update
-          sudo apt-get install -y ffmpeg
+          mkdir -p build
+          mkdir -p paquetes/linux/input
+          mkdir -p paquetes/linux/output
+
+      - name: Descargar FFmpeg portable
+        run: |
+          mkdir -p "$RUNNER_TEMP/ffmpeg"
+
+          curl -L --fail --retry 3 \
+            "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/latest/download/ffmpeg-n9.1-latest-linux64-lgpl-9.1.tar.xz" \
+            -o "$RUNNER_TEMP/ffmpeg.tar.xz"
+
+          tar -xJf "$RUNNER_TEMP/ffmpeg.tar.xz" \
+            -C "$RUNNER_TEMP/ffmpeg"
+
+          FFMPEG=$(find "$RUNNER_TEMP/ffmpeg" \
+            -type f -name ffmpeg -perm -u+x | head -n 1)
+
+          if [ -z "$FFMPEG" ]; then
+            echo "No se ha encontrado FFmpeg"
+            exit 1
+          fi
+
+          "$FFMPEG" -version
+
+          cp "$FFMPEG" paquetes/linux/input/ffmpeg
+          chmod +x paquetes/linux/input/ffmpeg
+
+          find "$RUNNER_TEMP/ffmpeg" -type f \
+            \( -iname 'LICENSE*' -o -iname 'COPYING*' -o -iname 'README*' \) \
+            -exec cp {} paquetes/linux/input/ \;
 
       - name: Compilar Java
         run: |
-          mkdir -p build
           javac -encoding UTF-8 -d build Codigo/*.java
 
       - name: Preparar JAR
         run: |
-          mkdir -p paquetes/linux/input
-          mkdir -p paquetes/linux/output
-          jar --create --file paquetes/linux/input/LimpiadorMP3.jar --main-class Main -C build .
-          cp "$(command -v ffmpeg)" paquetes/linux/input/
+          jar --create \
+            --file paquetes/linux/input/LimpiadorMP3.jar \
+            --main-class Main \
+            -C build .
 
       - name: Crear aplicacion portable
         run: |
@@ -53,12 +82,14 @@ jobs:
       - name: Crear lanzador portable
         run: |
           APP="paquetes/linux/output/LimpiadorMP3"
+
           cat > "$APP/Iniciar LimpiadorMP3.sh" <<'EOF'
           #!/bin/bash
           DIR="$(cd "$(dirname "$0")" && pwd)"
           export PATH="$DIR/lib/app:$PATH"
           exec "$DIR/bin/LimpiadorMP3" "$@"
           EOF
+
           chmod +x "$APP/Iniciar LimpiadorMP3.sh"
 
       - name: Comprimir aplicacion
@@ -72,3 +103,4 @@ jobs:
           name: LimpiadorMP3-Linux
           path: LimpiadorMP3-Linux-portable.tar.gz
           if-no-files-found: error
+
