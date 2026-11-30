@@ -1,0 +1,90 @@
+
+name: Crear LimpiadorMP3 para Windows
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - 'Codigo/**'
+      - '.github/workflows/windows.yml'
+
+jobs:
+  construir:
+    runs-on: windows-latest
+
+    steps:
+      - name: Descargar codigo
+        uses: actions/checkout@v4
+
+      - name: Preparar Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Compilar Java
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force build | Out-Null
+          $fuentes = Get-ChildItem Codigo -Filter *.java | ForEach-Object FullName
+          javac -encoding UTF-8 -d build $fuentes
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - name: Preparar JAR
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force paquetes/windows/input | Out-Null
+          New-Item -ItemType Directory -Force paquetes/windows/output | Out-Null
+          jar --create --file paquetes/windows/input/LimpiadorMP3.jar --main-class Main -C build .
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - name: Descargar FFmpeg para Windows
+        shell: pwsh
+        run: |
+          Invoke-WebRequest `
+            -Uri "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip" `
+            -OutFile "$env:RUNNER_TEMP/ffmpeg.zip"
+          Expand-Archive "$env:RUNNER_TEMP/ffmpeg.zip" "$env:RUNNER_TEMP/ffmpeg" -Force
+          $ffmpeg = Get-ChildItem "$env:RUNNER_TEMP/ffmpeg" -Filter ffmpeg.exe -Recurse | Select-Object -First 1
+          if (-not $ffmpeg) { throw "No se ha encontrado ffmpeg.exe" }
+          Copy-Item $ffmpeg.FullName paquetes/windows/input/
+
+      - name: Crear aplicacion portable
+        shell: pwsh
+        run: |
+          jpackage `
+            --type app-image `
+            --name LimpiadorMP3 `
+            --input paquetes/windows/input `
+            --main-jar LimpiadorMP3.jar `
+            --main-class Main `
+            --dest paquetes/windows/output
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - name: Crear lanzador portable
+        shell: pwsh
+        run: |
+          $app = "paquetes/windows/output/LimpiadorMP3"
+          @'
+          @echo off
+          set "PATH=%~dp0app;%PATH%"
+          start "" "%~dp0LimpiadorMP3.exe"
+          '@ | Set-Content "$app/Iniciar LimpiadorMP3.bat" -Encoding ASCII
+
+      - name: Comprimir aplicacion
+        shell: pwsh
+        run: |
+          Compress-Archive `
+            -Path "paquetes/windows/output/LimpiadorMP3/*" `
+            -DestinationPath "LimpiadorMP3-Windows-portable.zip" `
+            -Force
+
+      - name: Guardar resultado
+        uses: actions/upload-artifact@v4
+        with:
+          name: LimpiadorMP3-Windows
+          path: LimpiadorMP3-Windows-portable.zip
+          if-no-files-found: error
+
