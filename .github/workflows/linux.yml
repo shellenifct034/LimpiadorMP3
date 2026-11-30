@@ -1,0 +1,74 @@
+name: Crear LimpiadorMP3 para Linux
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - 'Codigo/**'
+      - '.github/workflows/linux.yml'
+
+jobs:
+  construir:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Descargar codigo
+        uses: actions/checkout@v4
+
+      - name: Preparar Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Instalar FFmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+
+      - name: Compilar Java
+        run: |
+          mkdir -p build
+          javac -encoding UTF-8 -d build Codigo/*.java
+
+      - name: Preparar JAR
+        run: |
+          mkdir -p paquetes/linux/input
+          mkdir -p paquetes/linux/output
+          jar --create --file paquetes/linux/input/LimpiadorMP3.jar --main-class Main -C build .
+          cp "$(command -v ffmpeg)" paquetes/linux/input/
+
+      - name: Crear aplicacion portable
+        run: |
+          jpackage \
+            --type app-image \
+            --name LimpiadorMP3 \
+            --input paquetes/linux/input \
+            --main-jar LimpiadorMP3.jar \
+            --main-class Main \
+            --dest paquetes/linux/output
+
+      - name: Crear lanzador portable
+        run: |
+          APP="paquetes/linux/output/LimpiadorMP3"
+          cat > "$APP/Iniciar LimpiadorMP3.sh" <<'EOF'
+          #!/bin/bash
+          DIR="$(cd "$(dirname "$0")" && pwd)"
+          export PATH="$DIR/lib/app:$PATH"
+          exec "$DIR/bin/LimpiadorMP3" "$@"
+          EOF
+          chmod +x "$APP/Iniciar LimpiadorMP3.sh"
+
+      - name: Comprimir aplicacion
+        run: |
+          tar -czf LimpiadorMP3-Linux-portable.tar.gz \
+            -C paquetes/linux/output LimpiadorMP3
+
+      - name: Guardar resultado
+        uses: actions/upload-artifact@v4
+        with:
+          name: LimpiadorMP3-Linux
+          path: LimpiadorMP3-Linux-portable.tar.gz
+          if-no-files-found: error
