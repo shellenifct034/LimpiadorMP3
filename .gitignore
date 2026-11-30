@@ -1,0 +1,16 @@
+# Archivos de compilación
+build/
+
+# Archivos de prueba personales
+Prueba/
+
+# Copias antiguas
+paquetes/linux/output/LimpiadorMP3_anterior/
+
+# Archivos temporales
+*.log
+*.tmp
+
+# Paquetes generados (se conservan localmente)
+paquetes/linux/input/
+paquetes/linux/output/
