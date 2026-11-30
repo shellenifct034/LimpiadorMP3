@@ -7,7 +7,7 @@ android {
     compileSdk 35
 
     defaultConfig {
-        applicationId 'com.limpiadormp3.app'
+        applicationId 'com.limpiadormp3.app.prueba'
         minSdk 26
         targetSdk 35
         versionCode 1

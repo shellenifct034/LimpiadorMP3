@@ -3,7 +3,7 @@
 
     <application
         android:allowBackup="false"
-        android:label="LimpiadorMP3"
+        android:label="LimpiadorMP3 Prueba"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
 
         <activity
